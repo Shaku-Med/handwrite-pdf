@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; script-src 'self'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; style-src 'self'; font-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Handwrite PDF</title>
+  <meta name="description" content="Turn any PDF into your own handwriting. Fill in one sheet, take photos, and convert documents right in your browser.">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/app.css">
+  <script src="js/theme.js"></script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="./">handwrite<span class="brand-dot">.pdf</span></a>
+      <nav class="topnav">
+        <a href="https://github.com/Shaku-Med/handwrite-pdf" rel="noopener">Source</a>
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Switch theme">
+          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></svg>
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="intro">
+      <h1>Your handwriting, on any PDF.</h1>
+      <p class="lede">Fill in one sheet by hand and photograph it. This page learns your letters, then writes any PDF or text back out in your hand. It all runs in your browser, so nothing you add is uploaded anywhere.</p>
+    </section>
+
+    <ol class="steps">
+      <li class="step" id="step-sheet">
+        <div class="step-head">
+          <span class="step-num" aria-hidden="true">1</span>
+          <div>
+            <h2>Print the sheet</h2>
+            <p class="muted">Three pages, 87 characters, three boxes each. Takes about 15 minutes to fill in.</p>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="row">
+            <button class="btn primary" type="button" data-sheet="a4">Download A4</button>
+            <button class="btn" type="button" data-sheet="letter">Download US Letter</button>
+          </div>
+          <details class="tips">
+            <summary>How to fill it in</summary>
+            <ul>
+              <li>Use a dark pen and write the way you normally do. Don't fill the box; your letters should take up about a third of it.</li>
+              <li>Let letters sit on the dotted line. Tails on g, p, y and commas can hang below it.</li>
+              <li>Spoiled a box? Leave it empty. Two good copies of a character is enough.</li>
+              <li>Photograph each page from straight above in even light, with all four black corner squares in the shot.</li>
+            </ul>
+            <img src="assets/how-to-write.png" alt="Example of the sheet filled in correctly, with letter sizes marked and common mistakes crossed out" loading="lazy" width="1240" height="1234">
+          </details>
+        </div>
+      </li>
+
+      <li class="step" id="step-learn">
+        <div class="step-head">
+          <span class="step-num" aria-hidden="true">2</span>
+          <div>
+            <h2>Teach it your handwriting</h2>
+            <p class="muted">Add photos or a scan of the filled sheet. Any order and any rotation is fine.</p>
+          </div>
+        </div>
+        <div class="step-body">
+          <label class="drop" id="sheet-drop">
+            <input type="file" id="sheet-input" accept="image/jpeg,image/png,image/webp,.pdf,application/pdf" multiple>
+            <span class="drop-title">Choose photos or a PDF scan</span>
+            <span class="drop-hint">or drop them here. JPG, PNG or PDF, up to 25 MB each</span>
+          </label>
+          <div class="row small">
+            <span class="muted">Already have a profile file?</span>
+            <label class="link-btn" for="import-input">Import it</label>
+            <input type="file" id="import-input" accept=".json,application/json" hidden>
+          </div>
+          <div id="learn-status" class="status" role="status" aria-live="polite"></div>
+
+          <div id="profile-panel" class="panel" hidden>
+            <div class="row between">
+              <p id="profile-summary" class="summary"></p>
+              <div class="row tight">
+                <button id="export-profile" class="btn" type="button">Export</button>
+                <button id="delete-profile" class="btn ghost" type="button">Delete</button>
+              </div>
+            </div>
+            <p class="muted small">These are your letters. Click any copy that looks wrong to stop using it.</p>
+            <div id="glyph-grid" class="glyph-grid"></div>
+          </div>
+        </div>
+      </li>
+
+      <li class="step" id="step-write">
+        <div class="step-head">
+          <span class="step-num" aria-hidden="true">3</span>
+          <div>
+            <h2>Write a document</h2>
+            <p class="muted">Add a PDF with real text, or paste text.</p>
+          </div>
+        </div>
+        <div class="step-body">
+          <div class="segmented" role="tablist" aria-label="Source">
+            <button type="button" role="tab" id="tab-pdf" aria-selected="true" aria-controls="source-pdf">PDF or text file</button>
+            <button type="button" role="tab" id="tab-text" aria-selected="false" aria-controls="source-text">Paste text</button>
+          </div>
+          <div id="source-pdf" role="tabpanel" aria-labelledby="tab-pdf">
+            <label class="drop compact" id="doc-drop">
+              <input type="file" id="doc-input" accept=".pdf,application/pdf,.txt,text/plain">
+              <span class="drop-title" id="doc-name">Choose a PDF or .txt file</span>
+              <span class="drop-hint">or drop it here, up to 50 MB</span>
+            </label>
+          </div>
+          <div id="source-text" role="tabpanel" aria-labelledby="tab-text" hidden>
+            <textarea id="doc-text" rows="8" maxlength="400000" placeholder="Paste or type here. Leave an empty line between paragraphs."></textarea>
+          </div>
+
+          <div class="options">
+            <div class="field">
+              <span class="label">Ink</span>
+              <div class="segmented" id="ink">
+                <button type="button" data-value="black" aria-pressed="true">Black</button>
+                <button type="button" data-value="blue" aria-pressed="false">Blue</button>
+              </div>
+            </div>
+            <div class="field">
+              <span class="label">Paper</span>
+              <div class="segmented" id="paper">
+                <button type="button" data-value="auto" aria-pressed="true">Same as PDF</button>
+                <button type="button" data-value="a4" aria-pressed="false">A4</button>
+                <button type="button" data-value="letter" aria-pressed="false">Letter</button>
+              </div>
+            </div>
+            <div class="field">
+              <label class="label" for="size">Writing size <output id="size-out">100%</output></label>
+              <input type="range" id="size" min="0.5" max="1.4" step="0.05" value="1">
+            </div>
+            <div class="field">
+              <span class="label">Pages</span>
+              <label class="check">
+                <input type="checkbox" id="fit">
+                <span>Squeeze onto</span>
+                <input type="number" id="fit-pages" min="1" max="100" value="2" inputmode="numeric" aria-label="Number of pages">
+                <span>pages</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="row">
+            <button id="generate" class="btn primary" type="button" disabled>Write it</button>
+            <button id="reshuffle" class="btn" type="button" hidden>New variation</button>
+          </div>
+          <div id="write-status" class="status" role="status" aria-live="polite"></div>
+
+          <div id="result" class="panel" hidden>
+            <div class="row between">
+              <p id="result-summary" class="summary"></p>
+              <div class="row tight">
+                <button id="download-all" class="btn primary" type="button">Download PDF</button>
+                <button id="download-split" class="btn" type="button">Each page</button>
+              </div>
+            </div>
+            <div id="previews" class="previews"></div>
+          </div>
+        </div>
+      </li>
+    </ol>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Everything runs on your device. Your sheet, your letters and your documents are never uploaded. Your handwriting profile stays in this browser until you delete it.</p>
+  </footer>
+</body>
+</html>
