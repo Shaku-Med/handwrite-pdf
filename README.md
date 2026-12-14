@@ -12,7 +12,7 @@ Everything happens in your browser. Your photos, your letters and your documents
 
 1. **Print the sheet.** Download it in A4 or US Letter. It is three pages with 87 characters (a to z, A to Z, 0 to 9 and common punctuation), three boxes each.
 2. **Fill it in.** Dark pen, your normal writing size, letters sitting on the dotted line. Leave a box empty if you mess it up. Open "How to fill it in" on the site for an example.
-3. **Photograph or scan it.** Straight from above, even light, all four black corner squares in the shot. Pages can be in any order and any rotation (phone scanner apps love flipping pages, and that's fine).
+3. **Photograph or scan it.** Straight from above, even light. Pages can be in any order and any rotation (phone scanner apps love flipping pages, and that's fine). If the bottom got cut off, for example A4 printed on Letter paper, it still works as long as two corner squares and the boxes are in the shot; the page number is then read from the printed labels.
 4. **Upload the photos.** The site finds each page, straightens it, and cuts out every letter. You can review them and click any copy that looks wrong to stop using it.
 5. **Write a document.** Pick a PDF with real text, a `.txt` file, or paste text. Choose ink color, paper size and writing size, or squeeze everything onto a set number of pages (handy for a front and back crib sheet).
 6. **Download** the result as one PDF, or one PDF per page.
@@ -80,7 +80,7 @@ Cuts your letters into `python/glyphs/` and makes `glyphs_preview.png` so you ca
 python python/write_handwriting.py notes.pdf --fit-pages 2 --split
 ```
 
-Writes `notes_handwritten.pdf`. Options: `--size`, `--ink black|blue`, `--paper auto|a4|letter`, `--fit-pages N`, `--split`, `--seed N`, `--dpi N`.
+Writes `notes_handwritten.pdf`. Options: `--size`, `--ink black|blue`, `--paper auto|a4|letter`, `--fit-pages N`, `--columns 1|2|3`, `--split`, `--seed N`, `--dpi N`. Two columns suit notes made of short lines like equations. Superscripts and subscripts from Word documents are kept.
 
 The Python writer looks for its fallback fonts (Ink Free, Segoe Print, Segoe UI Symbol) in `C:\Windows\Fonts`. On other systems characters outside the sheet are skipped.
 

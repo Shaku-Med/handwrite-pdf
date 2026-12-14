@@ -101,6 +101,75 @@ export function homography(dst, src) {
   return solve(a, b);
 }
 
+export function mapPoint(c, x, y) {
+  const d = c[6] * x + c[7] * y + 1;
+  return [(c[0] * x + c[1] * y + c[2]) / d, (c[3] * x + c[4] * y + c[5]) / d];
+}
+
+/** Least squares map from pairs [[x, y], [u, v]]: affine, or a full homography when perspective is set. */
+export function fitMap(pairs, perspective) {
+  // Normalized so the normal equations stay well conditioned.
+  const sx = 100;
+  let su = 1;
+  for (const [, [u, v]] of pairs) su = Math.max(su, Math.abs(u), Math.abs(v));
+  const n = perspective ? 8 : 6;
+  const ata = Array.from({ length: n }, () => new Array(n).fill(0));
+  const atb = new Array(n).fill(0);
+  const add = (row, b) => {
+    for (let i = 0; i < n; i++) {
+      atb[i] += row[i] * b;
+      for (let j = 0; j < n; j++) ata[i][j] += row[i] * row[j];
+    }
+  };
+  for (const [[x0, y0], [u0, v0]] of pairs) {
+    const x = x0 / sx, y = y0 / sx, u = u0 / su, v = v0 / su;
+    if (perspective) {
+      add([x, y, 1, 0, 0, 0, -u * x, -u * y], u);
+      add([0, 0, 0, x, y, 1, -v * x, -v * y], v);
+    } else {
+      add([x, y, 1, 0, 0, 0], u);
+      add([0, 0, 0, x, y, 1], v);
+    }
+  }
+  const [a, b, c, d, e, f, g = 0, k = 0] = solve(ata, atb);
+  return [(su * a) / sx, (su * b) / sx, su * c, (su * d) / sx, (su * e) / sx, su * f, g / sx, k / sx];
+}
+
+/** Least squares solution of rows · x = b. */
+export function leastSquares(rows, b) {
+  const n = rows[0].length;
+  const ata = Array.from({ length: n }, () => new Array(n).fill(0));
+  const atb = new Array(n).fill(0);
+  rows.forEach((row, r) => {
+    for (let i = 0; i < n; i++) {
+      atb[i] += row[i] * b[r];
+      for (let j = 0; j < n; j++) ata[i][j] += row[i] * row[j];
+    }
+  });
+  return solve(ata, atb);
+}
+
+/** Like warp, but with any function mapping output pixels to input pixels. */
+export function warpWith(img, fn, outW, outH) {
+  const out = new Uint8Array(outW * outH).fill(255);
+  const { w, h, data } = img;
+  for (let y = 0; y < outH; y++) {
+    for (let x = 0; x < outW; x++) {
+      const [u, v] = fn(x, y);
+      const x0 = Math.floor(u);
+      const y0 = Math.floor(v);
+      if (!(x0 >= 0 && y0 >= 0 && x0 < w - 1 && y0 < h - 1)) continue;
+      const fx = u - x0;
+      const fy = v - y0;
+      const i = y0 * w + x0;
+      const top = data[i] + (data[i + 1] - data[i]) * fx;
+      const bot = data[i + w] + (data[i + w + 1] - data[i + w]) * fx;
+      out[y * outW + x] = top + (bot - top) * fy;
+    }
+  }
+  return { w: outW, h: outH, data: out };
+}
+
 export function warp(img, c, outW, outH) {
   const out = new Uint8Array(outW * outH).fill(255);
   const { w, h, data } = img;

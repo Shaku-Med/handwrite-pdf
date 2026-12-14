@@ -27,6 +27,7 @@ MAX_INPUT_BYTES = 50 * 1024 * 1024
 MAX_PAGES_IN = 300
 MAX_CHARS = 400_000
 MIN_FIT_SIZE = 0.3
+COLUMN_GAP = 6.0  # mm between columns
 INKS = {"black": (32, 32, 40), "blue": (28, 48, 125)}
 SMALL_LETTERS = "acemnorsuvwxz"  # no ascenders or descenders
 FONT_DIR = Path(r"C:\Windows\Fonts")
@@ -206,8 +207,11 @@ def read_input(path):
             group, group_mono = None, None
             for line in b["lines"]:
                 runs, mono_chars, all_chars, bold_chars, max_size = [], 0, 0, 0, 0
+                full = max((s for s in line["spans"] if s["text"].strip()), key=lambda s: s["size"], default=None)
                 for s in line["spans"]:
                     t = s["text"]
+                    if full is not None and t.strip() and s is not full:
+                        t = shifted(t, s, full)
                     visible = len(t.replace("\u200b", "").strip())
                     bold = bool(s["flags"] & 16) or "bold" in s["font"].lower()
                     runs.append((t, bold))
@@ -246,6 +250,17 @@ def read_input(path):
     return blocks
 
 
+def shifted(t, span, full):
+    """Word style superscripts and subscripts are just small raised or lowered text; mark them up."""
+    small = span["size"] < full["size"] * 0.85
+    rise = full["origin"][1] - span["origin"][1]
+    if span["flags"] & 1 or (small and rise > full["size"] * 0.15):
+        return f"^({t.strip()})"
+    if small and rise < -full["size"] * 0.08 and t.strip().isalnum():
+        return f"_{t.strip()}"
+    return t
+
+
 def run_text(runs):
     return "".join(t for t, _ in runs).replace("\u200b", "")
 
@@ -281,7 +296,7 @@ def join_lines(lines):
 # ---------------------------------------------------------------- layout
 
 class Writer:
-    def __init__(self, hand, size, paper, compact, dpi, ink, seed, dry):
+    def __init__(self, hand, size, paper, compact, dpi, ink, seed, dry, columns=1):
         self.hand, self.size, self.dpi, self.ink, self.dry = hand, size, dpi, ink, dry
         self.rng = random.Random(seed)            # layout decisions: identical in dry and real runs
         self.draw_rng = random.Random(seed + 1)   # visual jitter only
@@ -294,7 +309,8 @@ class Writer:
             self.pitch, self.para_gap = 2.6, 0.45
         self.xh = hand.xh * size
         self.line_pitch = self.xh * self.pitch
-        self.right = self.page_w - self.margin["right"]
+        self.columns = columns
+        self.col_w = (self.page_w - self.margin["left"] - self.margin["right"] - COLUMN_GAP * (columns - 1)) / columns
         self.pages = []
         self.bold_seg = None
         self.last = {}
@@ -308,13 +324,19 @@ class Writer:
         else:
             self.page = len(self.pages)
         self.pages.append(self.page)
+        self.set_column(0)
+
+    def set_column(self, col):
+        self.col = col
+        self.left = self.margin["left"] + col * (self.col_w + COLUMN_GAP)
+        self.right = self.left + self.col_w
         self.y = self.margin["top"] + self.line_pitch * 0.55
         self.start_line()
 
     def start_line(self, indent=0.0):
-        self.x = self.margin["left"] + indent + self.rng.uniform(-0.5, 0.5) * self.size
+        self.x = self.left + indent + self.rng.uniform(-0.5, 0.5) * self.size
         # Tilt drifts at most ~12% of the line spacing across the line, so neighbours never touch.
-        self.slope = self.rng.uniform(-1, 1) * 0.12 * self.line_pitch / (self.right - self.margin["left"])
+        self.slope = self.rng.uniform(-1, 1) * 0.12 * self.line_pitch / (self.right - self.left)
         self.wave = (self.rng.uniform(0.03, 0.08) * self.line_pitch, self.rng.uniform(25, 60), self.rng.uniform(0, 6.3))
         self.line_x0 = self.x
 
@@ -322,7 +344,10 @@ class Writer:
         self.flush_underline()
         self.y += self.line_pitch * (1 + extra) + self.rng.uniform(-0.2, 0.2) * self.size
         if self.y > self.page_h - self.margin["bottom"]:
-            self.new_page()
+            if self.col + 1 < self.columns:
+                self.set_column(self.col + 1)
+            else:
+                self.new_page()
         self.start_line(indent)
 
     def state(self):
@@ -505,7 +530,7 @@ class Writer:
                 need = max(need, (len(t0) * adv + 1.5 * self.xh) / (s1 - s0))
             if cells:
                 last_col = max(last_col, cells[-1][0])
-        room = (self.right - self.margin["left"]) * 0.85 / last_col  # the last column must still start on the page
+        room = (self.right - self.left) * 0.85 / last_col  # the last column must still start on the page
         return min(need, max(adv, room))
 
     def block(self, block, convert):
@@ -534,23 +559,23 @@ class Writer:
         self.newline(extra=0.08 if block.get("heading") else self.para_gap)
 
 
-def render(blocks, hand, size, paper, compact, dpi, ink, seed, dry, unknown):
-    w = Writer(hand, size, paper, compact, dpi, ink, seed, dry)
+def render(blocks, hand, size, paper, compact, dpi, ink, seed, dry, unknown, columns=1):
+    w = Writer(hand, size, paper, compact, dpi, ink, seed, dry, columns)
     convert = lambda t, b: to_chars(t, b, hand, unknown)
     for b in blocks:
         w.block(b, convert)
     w.flush_underline()
     pages = w.pages
     if dry:
-        last_used = w.y > w.margin["top"] + w.line_pitch * 0.6
+        last_used = w.col > 0 or w.y > w.margin["top"] + w.line_pitch * 0.6
         return len(pages) - (0 if last_used or len(pages) == 1 else 1)
     if len(pages) > 1 and ImageOps.invert(pages[-1].convert("L")).getbbox() is None:
         pages.pop()  # the last newline can open a page with nothing on it
     return pages
 
 
-def fit_size(blocks, hand, max_size, paper, dpi, seed, n_pages):
-    count = lambda s: render(blocks, hand, s, paper, True, dpi, None, seed, True, {})
+def fit_size(blocks, hand, max_size, paper, dpi, seed, n_pages, columns=1):
+    count = lambda s: render(blocks, hand, s, paper, True, dpi, None, seed, True, {}, columns)
     if count(max_size) <= n_pages:
         return max_size
     lo, hi = MIN_FIT_SIZE, max_size
@@ -575,6 +600,7 @@ def main():
     ap.add_argument("--split", action="store_true", help="also save each page as its own PDF")
     ap.add_argument("--seed", type=int, default=None)
     ap.add_argument("--dpi", type=int, default=None)
+    ap.add_argument("--columns", type=int, choices=[1, 2, 3], default=1)
     args = ap.parse_args()
 
     src = Path(args.input)
@@ -614,10 +640,10 @@ def main():
     seed = args.seed if args.seed is not None else random.randrange(1_000_000)
     size, compact = args.size, bool(args.fit_pages)
     if args.fit_pages:
-        size = fit_size(blocks, hand, min(args.size, 1.0), paper, dpi, seed, args.fit_pages)
+        size = fit_size(blocks, hand, min(args.size, 1.0), paper, dpi, seed, args.fit_pages, args.columns)
 
     unknown = {}
-    pages = render(blocks, hand, size, paper, compact, dpi, INKS[args.ink], seed, False, unknown)
+    pages = render(blocks, hand, size, paper, compact, dpi, INKS[args.ink], seed, False, unknown, args.columns)
     if args.ink == "black":
         pages = [p.convert("L") for p in pages]  # a third of the size, looks the same
     save = lambda imgs, path: imgs[0].save(path, save_all=True, append_images=imgs[1:], resolution=dpi, quality=82)
