@@ -185,6 +185,23 @@ def to_chars(text, bold, hand, unknown, pos="base"):
     return out
 
 
+def in_reading_order(page):
+    """Text blocks column by column, each top to bottom, so two column layouts don't get interleaved."""
+    blocks = [b for b in page.get_text("dict")["blocks"] if b.get("type") == 0]
+    width = page.rect.width
+    narrow = [b for b in blocks if b["bbox"][2] - b["bbox"][0] < width * 0.55]
+    right = [b for b in narrow if b["bbox"][0] > width * 0.4]
+    split = None
+    left = [b for b in narrow if b["bbox"][2] < width * 0.6]
+    if right and left and len(narrow) >= len(blocks) * 0.7:
+        split = min(b["bbox"][0] for b in right) - 2
+        # A real second column has nothing from the left column crossing into it.
+        if any(b["bbox"][0] < split < b["bbox"][2] for b in blocks if b["bbox"][2] - b["bbox"][0] < width * 0.6):
+            split = None
+    column = (lambda b: 0 if b["bbox"][0] < split else 1) if split else (lambda b: 0)
+    return sorted(blocks, key=lambda b: (column(b), round(b["bbox"][1]), b["bbox"][0]))
+
+
 def read_input(path):
     """Returns blocks: {'kind': 'para'|'mono', 'lines': [[(text, bold), ...], ...]}."""
     if path.suffix.lower() == ".txt":
@@ -200,9 +217,7 @@ def read_input(path):
 
     raw, sizes = [], []
     for page in doc:
-        for b in page.get_text("dict", sort=True)["blocks"]:
-            if b.get("type") != 0:
-                continue
+        for b in in_reading_order(page):
             # A PDF block can mix formula lines and prose, so group consecutive lines by kind.
             group, group_mono = None, None
             for line in b["lines"]:
